@@ -4893,6 +4893,18 @@ describe("a Codex pane recovered by its saved thread name (#3442)", () => {
     expect(await resolve()).toBeNull();
   }, 20_000);
 
+  it("rechecks a bound thread by its saved name when the pane redraws its output", async () => {
+    const file = namedThread("Investigate a restored conversation");
+    const firstAnswer = "The quarterly reports retain their identifiers and timestamps, and a second check confirmed every restored record against the original export.";
+    appendFileSync(file, `${JSON.stringify({ type: "event_msg", payload: { type: "agent_message", message: firstAnswer } })}\n`);
+    title = "Investigate a restored conversation | project";
+    screen = `• ${firstAnswer}`;
+    expect(await resolve()).toBe(file);
+
+    screen = `› ${asked}\n\n• I am checking the remaining paths before continuing.\n\n› Ask Codex to do anything`;
+    expect(await resolve()).toBe(file);
+  }, 20_000);
+
   it("keeps the thread the pane was bound to by its screen over the one its title names", async () => {
     namedThread("Investigate a restored conversation");
     title = "Investigate a restored conversation | project";
@@ -4900,6 +4912,22 @@ describe("a Codex pane recovered by its saved thread name (#3442)", () => {
     expect(await resolve()).toBe(path);
     screen = toolScreen;
     expect(await resolve()).toBe(path);
+  }, 20_000);
+
+  it("does not let a removed peer rollout block recovery of an unrelated named thread", async () => {
+    const file = namedThread("Investigate a restored conversation");
+    const panes = [fixturePane(root), fixturePane("peer")];
+    peerTitles.set("peer", elsewhereTitle);
+    screen = `• ${answer}`;
+    expect((await codexTranscriptPath("peer", root, home, panes))?.path).toBe(path);
+
+    rmSync(path);
+    title = "Investigate a restored conversation | project";
+    screen = toolScreen;
+    expect((await codexTranscriptPath(root, root, home, panes))?.path).toBe(file);
+
+    peerTitles.set("peer", "Investigate a restored conversation | project");
+    expect(await codexTranscriptPath(root, root, home, panes)).toBeNull();
   }, 20_000);
 
   it("takes no thread another pane is bound to", async () => {
