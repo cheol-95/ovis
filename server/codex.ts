@@ -2276,6 +2276,9 @@ async function heldByAnotherPane(paneId: string, thread: { id: string; path: str
     if (pane === paneId) continue;
     if (bound.path === thread.path) return true;
     try {
+      // A removed rollout cannot prove the peer still owns this thread. The live
+      // process and title below must still rule out that pane before recovery.
+      if (lstatSync(bound.path, { throwIfNoEntry: false }) === undefined) continue;
       const identity = rolloutHeader(bound.path)?.id;
       if (typeof identity !== "string" || identity.toLowerCase() === thread.id.toLowerCase()) return true;
     } catch { return true; }
