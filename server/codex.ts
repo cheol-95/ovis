@@ -2307,13 +2307,13 @@ async function heldByAnotherPane(paneId: string, thread: { id: string; path: str
 }
 
 /** The pane a saved name may recover, as codexTranscriptPath read it: `title` and `processes` are rechecked after the reads. */
-interface NamedLookup { paneId: string; cwd: string; home: string; title: string; processes: string; panes: HerdrPane[] | undefined }
+interface NamedLookup { paneId: string; cwd: string; home: string; title: string; processes: string; panes: HerdrPane[] | undefined; boundPath?: string }
 
 /**
- * Recover an unbound pane using two independent facts, rechecked across the read, the other panes asked before
+ * Recover a pane using two independent facts, rechecked across the read, the other panes asked before
  * that recheck. Never remembers a guessed binding.
  */
-async function namedConversation({ paneId, cwd, home, title, processes, panes }: NamedLookup): Promise<string | null> {
+async function namedConversation({ paneId, cwd, home, title, processes, panes, boundPath }: NamedLookup): Promise<string | null> {
   let opened: ReturnType<typeof openCodexStore> | undefined;
   try {
     const indexPath = join(home, "session_index.jsonl");
@@ -2344,7 +2344,7 @@ async function namedConversation({ paneId, cwd, home, title, processes, panes }:
     };
     const path = rolloutOf(opened.db);
     opened.settled();
-    if (!path) return null;
+    if (!path || (boundPath !== undefined && path !== boundPath)) return null;
     const meta = rolloutHeader(path);
     if (meta?.id !== id || typeof meta.cwd !== "string" || !sameDirectory(meta.cwd, cwd)) return null;
     const before = statSync(path);
@@ -4073,10 +4073,13 @@ export async function codexTranscriptPath(paneId: string, cwd: string, home = de
       return { path: tied.found, how: "inferred" };
     }
   }
-  // only for a pane nothing else ties to a thread: never over its binding or resumed thread, nor onto another pane's
-  if (boundHere === undefined && resumed === null && !remote) {
-    const named = await namedConversation({ paneId, cwd, home, title: agent.terminal_title_stripped ?? agent.terminal_title ?? "", processes, panes });
-    if (named !== null) return { path: named, how: "inferred" };
+  // A redraw can hide an answer even while the title and sent prompt still prove the
+  // same thread. Named lookup may confirm an existing binding but cannot replace it.
+  if (resumed === null && !remote) {
+    const named = await namedConversation({ paneId, cwd, home, title: agent.terminal_title_stripped ?? agent.terminal_title ?? "", processes, panes,
+      ...(boundHere === undefined ? {} : { boundPath: boundHere.path }) });
+    const current = boundRollouts.get(paneId);
+    if (named !== null && (current?.processes !== processes || current.path === named)) return { path: named, how: "inferred" };
   }
   const unsure = [...new Set([...boundNewer, ...(resumedPath !== null ? resumedNewer : [])])];
   if (unsure.length > 0) {
